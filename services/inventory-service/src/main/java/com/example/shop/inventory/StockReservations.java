@@ -10,6 +10,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
@@ -57,6 +59,37 @@ class StockReservations {
                     .params(reservationId, line.productId(), line.quantity()).update();
         }
         reply(command.orderId(), new StockReserved(command.orderId(), expiresAt));
+    }
+
+    /** Paid: the goods leave the shelf, so both numbers go down and what is free stays the same. */
+    @Transactional
+    public void commit(UUID eventId, UUID orderId) {
+        finish(eventId, orderId, "COMMITTED", "on_hand = on_hand - ?, reserved = reserved - ?", 2);
+    }
+
+    /** Not paid: the goods stay on the shelf and are free again. */
+    @Transactional
+    public void release(UUID eventId, UUID orderId) {
+        finish(eventId, orderId, "RELEASED", "reserved = reserved - ?", 1);
+    }
+
+    private void finish(UUID eventId, UUID orderId, String status, String change, int quantities) {
+        if (!inbox.isNew(eventId)) return;
+
+        // Naming HELD means a reservation can end only once, whatever arrives and in whatever order.
+        var reservation = jdbc.sql("""
+                        UPDATE reservations SET status = ? WHERE order_id = ? AND status = 'HELD' RETURNING id""")
+                .params(status, orderId).query(UUID.class).optional()
+                .orElseThrow(() -> new IllegalArgumentException("Order " + orderId + " holds no stock"));
+        var items = jdbc.sql("""
+                        SELECT product_id, quantity FROM reservation_items
+                        WHERE reservation_id = ? ORDER BY product_id""") // The same lock order as reserve().
+                .param(reservation).query(ReserveStock.Line.class).list();
+        for (var item : items) {
+            var values = new ArrayList<Object>(Collections.nCopies(quantities, item.quantity()));
+            values.add(item.productId());
+            jdbc.sql("UPDATE stock SET " + change + " WHERE product_id = ?").params(values).update();
+        }
     }
 
     /**

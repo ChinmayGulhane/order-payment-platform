@@ -39,4 +39,14 @@ class Routes {
                 .filter(tokenRelay())
                 .build();
     }
+
+    @Bean
+    RouterFunction<ServerResponse> payments(@Value("${shop.payment-url}") String payments) {
+        return route("payments")
+                .route(path("/api/v1/payments/**"), http())
+                .before(uri(payments))
+                .before(removeRequestHeader("Cookie"))
+                .filter(tokenRelay())
+                .build();
+    }
 }

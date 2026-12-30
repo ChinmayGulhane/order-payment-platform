@@ -124,6 +124,40 @@ class StockReservationsIT extends InventoryTestBase {
         assertThat(get("/internal/products?ids=" + tooMany).statusCode()).isEqualTo(400);
     }
 
+    @Test
+    void aPaidReservationLeavesTheShelfOnce() {
+        var product = product(5);
+        var order = UUID.randomUUID();
+        var eventId = UUID.randomUUID();
+        reserve(UUID.randomUUID(), order, line(product, 2));
+
+        reservations.commit(eventId, order);
+        reservations.commit(eventId, order);
+
+        assertThat(onHand(product)).isEqualTo(3);
+        assertThat(reserved(product)).isZero();
+        // A release after the sale would give away stock twice.
+        assertThatThrownBy(() -> reservations.release(UUID.randomUUID(), order)).hasMessageContaining("holds no stock");
+        assertThat(onHand(product)).isEqualTo(3);
+    }
+
+    @Test
+    void aReleasedReservationCanBeSoldAgain() {
+        var product = product(1);
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        reserve(UUID.randomUUID(), first, line(product, 1));
+        reservations.release(UUID.randomUUID(), first);
+        reserve(UUID.randomUUID(), second, line(product, 1));
+
+        assertThat(replies(second, "StockReserved")).isEqualTo(1);
+        assertThat(onHand(product)).isEqualTo(1);
+    }
+
+    private int onHand(UUID product) {
+        return jdbc.queryForObject("SELECT on_hand FROM stock WHERE product_id = ?", Integer.class, product);
+    }
+
     private Void reserve(UUID eventId, UUID order, ReserveStock.Line... lines) {
         reservations.reserve(eventId, new ReserveStock(order, Arrays.asList(lines)));
         return null;

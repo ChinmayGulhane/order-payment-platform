@@ -30,6 +30,7 @@ server:
 shop:
   order-url: http://localhost:8080
   inventory-url: http://localhost:8081
+  payment-url: http://localhost:8083
   requests-per-minute: 120
   login:
     public-url: https://localhost:8443/auth/realms/shop # What the browser sees, and the issuer in tokens.

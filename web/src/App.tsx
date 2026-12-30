@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import {
   type AdminOrderPage,
+  api,
   ApiError,
   type Loaded,
   logout,
@@ -10,22 +11,11 @@ import {
   type Product,
   useApi,
 } from './api';
+import { Pay } from './Pay';
+import { LOGIN, money, STATUS } from './shared';
 
-const LOGIN = '/oauth2/authorization/shop';
 const ADMIN_LOGIN = `${LOGIN}?level=mfa`;
 
-const STATUS: Record<string, string> = {
-  PENDING: 'Processing',
-  REJECTED: 'Out of stock',
-  AWAITING_PAYMENT: 'Awaiting payment',
-  CONFIRMED: 'Confirmed',
-  CANCELLED: 'Cancelled',
-  PARTIALLY_REFUNDED: 'Partly refunded',
-  REFUNDED: 'Refunded',
-};
-
-const money = (amount: number, currency: string) =>
-  new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(amount);
 const date = (iso: string) =>
   new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
@@ -44,7 +34,8 @@ export function App() {
   const me = useApi<Me>('/api/me');
   const user = me.state === 'ready' ? me.data : null;
   const loginFailed = new URLSearchParams(window.location.search).get('login') === 'failed';
-  const page = hash === '#/orders' || hash === '#/admin' ? hash : '#/';
+  const payFor = hash.match(/^#\/pay\/([0-9a-f-]{36})$/)?.[1];
+  const page = payFor ? '#/pay' : hash === '#/orders' || hash === '#/admin' ? hash : '#/';
 
   return (
     <>
@@ -80,7 +71,8 @@ export function App() {
             We couldn’t log you in. Please try again.
           </p>
         )}
-        {page === '#/' && <Shop />}
+        {page === '#/' && <Shop loggedIn={user?.loggedIn ?? false} />}
+        {payFor && <Pay key={payFor} orderId={payFor} />}
         {page === '#/orders' && <YourOrders />}
         {page === '#/admin' && <AllOrders />}
       </main>
@@ -164,7 +156,7 @@ function Show<T>({ result, what, children }: { result: Loaded<T>; what: string; 
   );
 }
 
-function Shop() {
+function Shop({ loggedIn }: { loggedIn: boolean }) {
   const products = useApi<Product[]>('/api/v1/products');
   return (
     <>
@@ -183,12 +175,42 @@ function Shop() {
                   <p className={product.inStock ? 'stock' : 'stock out'}>
                     {product.inStock ? 'In stock' : 'Out of stock'}
                   </p>
+                  {product.inStock && loggedIn && <Buy product={product} />}
                 </li>
               ))}
             </ul>
           )
         }
       </Show>
+    </>
+  );
+}
+
+function Buy({ product }: { product: Product }) {
+  // Kept for the life of the button, so a second click or a retry cannot create a second order.
+  const [key] = useState(() => crypto.randomUUID());
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+
+  async function buy() {
+    setState('busy');
+    try {
+      const order = await api<OrderSummary>('/api/v1/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+        body: JSON.stringify({ items: [{ productId: product.id, quantity: 1 }] }),
+      });
+      window.location.hash = `#/pay/${order.id}`;
+    } catch {
+      setState('failed');
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="button" disabled={state === 'busy'} aria-label={`Buy ${product.name}`} onClick={buy}>
+        Buy
+      </button>
+      {state === 'failed' && <span role="alert">We couldn’t place your order. Try again.</span>}
     </>
   );
 }
@@ -278,6 +300,11 @@ function OrderTable(props: {
                 <td data-label="Placed">{date(order.createdAt)}</td>
                 <td data-label="Status">
                   <span className={`status ${order.status.toLowerCase()}`}>{STATUS[order.status] ?? order.status}</span>
+                  {!showCustomer && order.status === 'AWAITING_PAYMENT' && (
+                    <a className="pay" href={`#/pay/${order.id}`}>
+                      Pay now
+                    </a>
+                  )}
                 </td>
                 <td data-label="Total" className="number">
                   {money(order.total, order.currency)}

@@ -11,6 +11,8 @@ services:
       - order_app_password
       - inventory_owner_password
       - inventory_app_password
+      - payment_owner_password
+      - payment_app_password
       - keycloak_password
     volumes:
       - postgres-data:/var/lib/postgresql
@@ -63,7 +65,7 @@ services:
         condition: service_healthy
     mem_limit: 512m
 
-  # Neither service waits for Kafka: they accept work without it and catch up later.
+  # No service waits for Kafka: they accept work without it and catch up later.
   order-service:
     build:
       context: services
@@ -79,6 +81,28 @@ services:
         target: spring.datasource.password
       - source: order_owner_password
         target: spring.flyway.password
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 512m
+
+  payment-service:
+    build:
+      context: services
+      args:
+        SERVICE: payment-service
+    environment:
+      SHOP_PAYMENT_PROVIDER: fake # Moves no money.
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payments
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/auth/realms/shop/protocol/openid-connect/certs
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    secrets:
+      - source: payment_app_password
+        target: spring.datasource.password
+      - source: payment_owner_password
+        target: spring.flyway.password
+      - source: payment_webhook_secret
+        target: shop.payment.webhook-secret
     depends_on:
       postgres:
         condition: service_healthy
@@ -145,6 +169,7 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       SHOP_ORDER_URL: http://order-service:8080
       SHOP_INVENTORY_URL: http://inventory-service:8080
+      SHOP_PAYMENT_URL: http://payment-service:8080
       SHOP_LOGIN_INTERNAL_URL: http://keycloak:8080/auth/realms/shop
     secrets:
       - source: shop_gateway_secret
@@ -165,6 +190,8 @@ services:
     depends_on:
       gateway:
         condition: service_healthy
+      payment-service:
+        condition: service_healthy
       keycloak:
         condition: service_healthy
     mem_limit: 64m
@@ -184,6 +211,12 @@ secrets:
     environment: INVENTORY_OWNER_PASSWORD
   inventory_app_password:
     environment: INVENTORY_APP_PASSWORD
+  payment_owner_password:
+    environment: PAYMENT_OWNER_PASSWORD
+  payment_app_password:
+    environment: PAYMENT_APP_PASSWORD
+  payment_webhook_secret:
+    environment: PAYMENT_WEBHOOK_SECRET
   keycloak_password:
     environment: KEYCLOAK_PASSWORD
   shop_gateway_secret:

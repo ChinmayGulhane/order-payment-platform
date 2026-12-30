@@ -1,6 +1,8 @@
 package com.example.shop.inventory;
 
+import com.example.shop.messaging.CommitReservation;
 import com.example.shop.messaging.MessageReader;
+import com.example.shop.messaging.ReleaseReservation;
 import com.example.shop.messaging.ReserveStock;
 import com.example.shop.messaging.Topics;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -20,10 +22,15 @@ class InventoryCommandListener {
 
     @KafkaListener(topics = Topics.INVENTORY_COMMANDS)
     void on(ConsumerRecord<String, String> record) {
-        // Someone is waiting for an answer to a command, so an unknown one must not vanish silently.
-        if (!messages.type(record).equals("ReserveStock")) {
-            throw new IllegalArgumentException("Unknown command " + messages.type(record));
+        var id = messages.id(record);
+        switch (messages.type(record)) {
+            case "ReserveStock" -> reservations.reserve(id, messages.read(record, ReserveStock.class));
+            case "CommitReservation" ->
+                    reservations.commit(id, messages.read(record, CommitReservation.class).orderId());
+            case "ReleaseReservation" ->
+                    reservations.release(id, messages.read(record, ReleaseReservation.class).orderId());
+            // Someone relies on a command being carried out, so an unknown one must not vanish silently.
+            default -> throw new IllegalArgumentException("Unknown command " + messages.type(record));
         }
-        reservations.reserve(messages.id(record), messages.read(record, ReserveStock.class));
     }
 }

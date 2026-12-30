@@ -65,6 +65,45 @@ test('an administrator without a second factor is sent to verify', async () => {
   expect(link.getAttribute('href')).toBe('/oauth2/authorization/shop?level=mfa');
 });
 
+const orderId = '00000000-0000-7000-8000-0000000000cc';
+const order = (status: string) => ({
+  body: { id: orderId, status, currency: 'INR', tax: 89.82, total: 588.82, createdAt: '2026-12-30T10:00:00Z',
+    reservedUntil: '2026-12-30T10:15:00Z', items: [{ productId: '1', name: 'Stoneware mug', quantity: 1, lineTotal: 499 }] },
+});
+const payment = (lastError: string | null) => ({ body: { status: 'AWAITING_CUSTOMER', provider: 'fake', lastError } });
+
+test('buying places one order and opens its payment page', async () => {
+  answers['/api/me'] = customer;
+  answers['/api/v1/orders'] = { status: 500 };
+  answers[`/api/v1/orders/${orderId}`] = order('PENDING');
+  render(<App />);
+  const buy = await screen.findByRole('button', { name: 'Buy Stoneware mug' });
+  expect(screen.queryByRole('button', { name: 'Buy Lamp' })).toBeNull();
+  fireEvent.click(buy);
+  expect(await screen.findByText(/couldn’t place your order/)).toBeTruthy();
+  answers['/api/v1/orders'] = { status: 201, body: { id: orderId } };
+  fireEvent.click(buy);
+  expect(await screen.findByText('Reserving your items…')).toBeTruthy();
+  const keys = fetchMock.mock.calls.filter(([path]) => path === '/api/v1/orders')
+    .map(([, options]) => new Headers(options?.headers).get('Idempotency-Key'));
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBe(keys[1]);
+});
+
+test('a declined card can be retried until the order is confirmed', async () => {
+  answers['/api/me'] = customer;
+  answers[`/api/v1/orders/${orderId}`] = order('AWAITING_PAYMENT');
+  answers[`/api/v1/payments/${orderId}`] = payment('card_declined');
+  answers[`/api/v1/payments/${orderId}/test-card`] = {};
+  window.location.hash = `#/pay/${orderId}`;
+  render(<App />);
+  expect((await screen.findByRole('alert')).textContent).toContain('declined');
+  answers[`/api/v1/orders/${orderId}`] = order('CONFIRMED');
+  fireEvent.click(screen.getByRole('button', { name: 'Pay with a good test card' }));
+  expect(await screen.findByText(/Your order is confirmed/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /test card/ })).toBeNull();
+});
+
 test('logout sends the CSRF token', async () => {
   answers['/api/me'] = customer;
   answers['/logout'] = { status: 500 };

@@ -1,5 +1,7 @@
 package com.example.shop.messaging;
 
+import java.util.stream.Stream;
+import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -45,11 +47,12 @@ public class MessagingConfiguration {
 
     @Bean
     KafkaAdmin.NewTopics topics() {
-        return new KafkaAdmin.NewTopics(topic(Topics.INVENTORY_COMMANDS), topic(Topics.INVENTORY_EVENTS),
-                topic(Topics.INVENTORY_COMMANDS + "-dlt"), topic(Topics.INVENTORY_EVENTS + "-dlt"));
+        return new KafkaAdmin.NewTopics(Topics.ALL.stream()
+                .flatMap(name -> Stream.of(topic(name), topic(name + "-dlt")))
+                .toArray(NewTopic[]::new));
     }
 
-    private static org.apache.kafka.clients.admin.NewTopic topic(String name) {
+    private static NewTopic topic(String name) {
         return TopicBuilder.name(name).partitions(PARTITIONS).replicas(1).build();
     }
 

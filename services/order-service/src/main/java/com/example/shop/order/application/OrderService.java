@@ -45,7 +45,7 @@ public class OrderService {
         var existing = orders.findKey(customerId, key);
         if (existing.isPresent()) return replay(customerId, hash, existing.get());
 
-        // The price lookup stays outside the transaction: it becomes a network call in phase 2.
+        // The price lookup stays outside the transaction: it is a network call.
         Order order = price(customerId, lines);
 
         // The check above can race. The unique key inside createOnce decides the winner.
