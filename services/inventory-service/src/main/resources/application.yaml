@@ -1,0 +1,73 @@
+spring:
+  application:
+    name: inventory-service
+  config:
+    # Each file in /run/secrets becomes a property named after the file.
+    import: "optional:configtree:/run/secrets/"
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:postgresql://localhost:5432/inventory
+    username: inventory_app
+    hikari:
+      connection-timeout: 2000
+  flyway:
+    # Migrations run as the schema owner. The application login cannot change the schema.
+    user: inventory_owner
+  kafka:
+    bootstrap-servers: localhost:9092
+    admin:
+      auto-create: false # The outbox publisher creates topics, so startup does not need Kafka.
+      operation-timeout: 5s
+      properties:
+        request.timeout.ms: 4000
+        default.api.timeout.ms: 5000
+        # Otherwise this client reconnects in a tight loop while Kafka is down. The outbox already retries.
+        metadata.recovery.strategy: none
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+    consumer:
+      group-id: inventory-service
+      auto-offset-reset: earliest
+      properties:
+        metadata.max.age.ms: 10000 # Notice newly created topics quickly.
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # The issuer is the public address written in tokens. Keys are fetched over the private network.
+          issuer-uri: https://localhost:8443/auth/realms/shop
+          jwk-set-uri: http://localhost:8180/auth/realms/shop/protocol/openid-connect/certs
+          audiences: shop-api
+
+shop:
+  reservation-time: 15m
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        # Liveness excludes the database: restarting this process cannot repair PostgreSQL.
+        readiness:
+          include: readinessState,db
+
+---
+spring:
+  config:
+    activate:
+      on-profile: demo
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo
