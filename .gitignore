@@ -7,3 +7,4 @@ node_modules/
 *.log
 infra/certs/
 web/dist/
+*.tmp
