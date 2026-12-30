@@ -31,7 +31,8 @@ import org.springframework.test.context.DynamicPropertySource;
         "spring.datasource.url=jdbc:postgresql://localhost:1/orders",
         "spring.datasource.password=unused",
         "spring.kafka.listener.auto-startup=false",
-        "shop.outbox.delay=PT1H"
+        "shop.outbox.delay=PT1H",
+        "shop.unpaid-check-delay=PT1H"
 })
 class AccessControlTest {
 

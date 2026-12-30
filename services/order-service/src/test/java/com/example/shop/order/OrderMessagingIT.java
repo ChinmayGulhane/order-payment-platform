@@ -7,6 +7,7 @@ import com.example.shop.order.application.OrderLine;
 import com.example.shop.order.application.OrderService;
 import com.example.shop.order.domain.Order;
 import com.example.shop.order.domain.OrderStatus;
+import com.example.shop.order.events.UnpaidOrders;
 import com.example.shop.testsupport.TestKafka;
 import java.time.Duration;
 import java.time.Instant;
@@ -32,6 +33,9 @@ class OrderMessagingIT extends PostgresTestBase {
 
     @Autowired
     OrderService service;
+
+    @Autowired
+    UnpaidOrders unpaid;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -111,6 +115,54 @@ class OrderMessagingIT extends PostgresTestBase {
         awaitStatus(order, OrderStatus.REJECTED);
         assertThat(KAFKA.read(EVENTS + "-dlt", order.id(), 1)).singleElement()
                 .satisfies(message -> assertThat(message.value()).isEqualTo("not json"));
+    }
+
+    @Test
+    @org.junit.jupiter.api.Order(5)
+    void aPaidOrderIsConfirmedAndItsStockIsTaken() {
+        var order = place();
+        KAFKA.send(EVENTS, order.id(), UUID.randomUUID(), "StockReserved",
+                reserved(order, Instant.parse("2030-01-01T00:00:00Z")));
+
+        assertThat(KAFKA.read("payment.commands", order.id(), 1)).singleElement().satisfies(command -> {
+            assertThat(TestKafka.type(command)).isEqualTo("RequestPayment");
+            assertThat(command.value()).contains("\"amountMinor\":" + order.totalMinor(), customer.toString());
+        });
+        payment(order, "PaymentReady");
+        awaitStatus(order, OrderStatus.AWAITING_PAYMENT);
+        payment(order, "PaymentSucceeded");
+        payment(order, "PaymentCancelled"); // Too late, so it must change nothing.
+        awaitStatus(order, OrderStatus.CONFIRMED);
+
+        assertThat(KAFKA.read("inventory.commands", order.id(), 2)).extracting(TestKafka::type)
+                .containsExactly("ReserveStock", "CommitReservation");
+    }
+
+    @Test
+    @org.junit.jupiter.api.Order(6)
+    void anUnpaidOrderKeepsItsStockUntilTheCancellationIsConfirmed() {
+        var order = place();
+        KAFKA.send(EVENTS, order.id(), UUID.randomUUID(), "StockReserved",
+                reserved(order, Instant.now().minusSeconds(60)));
+        payment(order, "PaymentReady");
+        awaitStatus(order, OrderStatus.AWAITING_PAYMENT);
+
+        unpaid.cancelExpired();
+        unpaid.cancelExpired(); // Asks only once while the answer is on its way.
+
+        assertThat(KAFKA.read("payment.commands", order.id(), 2)).extracting(TestKafka::type)
+                .containsExactly("RequestPayment", "CancelPayment");
+        assertThat(waitingMessages(order)).isZero();
+        assertThat(service.get(order.id(), customer).status()).isEqualTo(OrderStatus.AWAITING_PAYMENT);
+
+        payment(order, "PaymentCancelled");
+        awaitStatus(order, OrderStatus.CANCELLED);
+        assertThat(KAFKA.read("inventory.commands", order.id(), 2)).extracting(TestKafka::type)
+                .containsExactly("ReserveStock", "ReleaseReservation");
+    }
+
+    private static void payment(Order order, String type) {
+        KAFKA.send("payment.events", order.id(), UUID.randomUUID(), type, "{\"orderId\":\"%s\"}".formatted(order.id()));
     }
 
     private Order place() {

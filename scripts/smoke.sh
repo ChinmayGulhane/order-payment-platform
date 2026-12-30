@@ -19,6 +19,12 @@ echo "ok: orders need a login"
 case "$(web "$BASE/internal/products?ids=$MUG")" in *priceMinor*) fail "an internal path is public" ;; esac
 echo "ok: internal paths are not public"
 
+case "$BASE" in https:*) # Webhooks enter through Nginx, which local development does not have.
+  forged=$(web -o /dev/null -w '%{http_code}' -H 'Stripe-Signature: t=1,v1=00' -d '{}' "$BASE/webhooks/payments")
+  [ "$forged" = 400 ] || fail "a forged webhook got $forged"
+  echo "ok: a forged webhook is refused" ;;
+esac
+
 web -L --max-redirs 5 -o /dev/null "$BASE/oauth2/authorization/shop"
 case "$(web "$BASE/api/me")" in
   *'"loggedIn":true'*) echo "ok: logged in" ;;
@@ -46,5 +52,16 @@ wait_for "$first" '"reservedUntil":"' "stock is held for an available product"
 again=$(place "$RUN-mug" "$MUG" | order_id)
 [ "$first" = "$again" ] || fail "a repeated request created a second order"
 echo "ok: a repeated request returns the same order"
+pay() { # order ID, true or false
+  csrf=$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$JAR")
+  web -f "$BASE/api/v1/payments/$1/test-card" -H "X-XSRF-TOKEN: $csrf" \
+    -H 'Content-Type: application/json' -d "{\"approve\":$2}"
+}
+wait_for "$first" '"status":"AWAITING_PAYMENT"' "the order is ready to be paid"
+pay "$first" false
+web "$BASE/api/v1/payments/$first" | grep -q '"lastError":"card_declined"' || fail "the decline was not recorded"
+echo "ok: a declined card leaves the payment open"
+pay "$first" true
+wait_for "$first" '"status":"CONFIRMED"' "a paid order is confirmed"
 refused=$(place "$RUN-lamp" "$LAMP" | order_id)
 wait_for "$refused" '"status":"REJECTED"' "an out-of-stock order is refused"

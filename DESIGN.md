@@ -215,6 +215,7 @@ stateDiagram-v2
   [*] --> PENDING
   PENDING --> REJECTED: no stock
   PENDING --> AWAITING_PAYMENT: stock reserved, payment ready
+  PENDING --> CANCELLED: expired before the payment was ready
   AWAITING_PAYMENT --> CONFIRMED: payment succeeded
   AWAITING_PAYMENT --> CANCELLED: expired or cancelled
   CONFIRMED --> PARTIALLY_REFUNDED: partial refund
@@ -233,7 +234,7 @@ stateDiagram-v2
 
 ## 5. Selected features
 
-**Payment provider.** Stripe test mode behind a `PaymentGateway` interface. A fake provider that signs its own webhooks runs in CI, so tests need no account or network. Webhook handling verifies the signature on the raw body, stores the event, returns 200, and then processes it.
+**Payment provider.** Stripe test mode behind a `PaymentProvider` interface. A fake provider that signs its own webhooks runs in CI, so tests need no account or network. Webhook handling verifies the signature on the raw body, then stores the event and applies it in one short transaction before returning 200. This changed in phase 4: applying it is a single status change, and if it fails the provider simply sends it again, so no extra queue is needed.
 
 **Email.** Business emails start from Kafka events. A worker retries with exponential backoff and jitter, then marks the job `DEAD` for an admin to replay. Keycloak normally sends verification and reset emails synchronously, so a small Keycloak extension will hand them to Notification instead. This is the riskiest integration in the design; the fallback is Keycloak's built-in SMTP sending. SMTP cannot guarantee exactly-once delivery, so a rare duplicate email is possible.
 

@@ -3,6 +3,12 @@ import { useCallback, useEffect, useState } from 'react';
 export type Me = { loggedIn: boolean; name: string | null; admin: boolean; usedMfa: boolean };
 export type Product = { id: string; sku: string; name: string; price: number; currency: string; inStock: boolean };
 export type OrderSummary = { id: string; status: string; currency: string; total: number; createdAt: string };
+export type OrderDetails = OrderSummary & {
+  tax: number;
+  reservedUntil: string | null;
+  items: { productId: string; name: string; quantity: number; lineTotal: number }[];
+};
+export type Payment = { status: string; provider: string; lastError: string | null };
 export type OrderPage = { orders: OrderSummary[]; page: number; hasNext: boolean };
 export type AdminOrderPage = {
   orders: { customerId: string; order: OrderSummary }[];
@@ -23,7 +29,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   if (csrf && options.method && options.method !== 'GET') headers.set('X-XSRF-TOKEN', csrf);
   const response = await fetch(path, { ...options, headers });
   if (!response.ok) throw new ApiError(response.status);
-  return response.json() as Promise<T>;
+  return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
 export type Loaded<T> =

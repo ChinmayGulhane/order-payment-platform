@@ -7,7 +7,7 @@ public enum OrderStatus {
 
     private Set<OrderStatus> next() {
         return switch (this) {
-            case PENDING -> Set.of(REJECTED, AWAITING_PAYMENT);
+            case PENDING -> Set.of(REJECTED, AWAITING_PAYMENT, CANCELLED);
             case AWAITING_PAYMENT -> Set.of(CONFIRMED, CANCELLED);
             case CONFIRMED -> Set.of(PARTIALLY_REFUNDED, REFUNDED);
             case PARTIALLY_REFUNDED -> Set.of(REFUNDED);

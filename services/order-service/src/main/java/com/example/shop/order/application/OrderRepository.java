@@ -31,8 +31,14 @@ public interface OrderRepository {
     /** Returns false, changing nothing, if the status rules forbid the change. Needs a transaction. */
     boolean changeStatus(UUID orderId, OrderStatus target, String reason, String actor);
 
-    /** Ignored if the order is no longer waiting for stock. Needs a transaction. */
-    void recordReservation(UUID orderId, Instant until);
+    /** Returns the order without items, or empty if it is no longer waiting for stock. Needs a transaction. */
+    Optional<Order> recordReservation(UUID orderId, Instant until);
+
+    /**
+     * Unpaid orders whose reservation time is over, without items. Each is returned once, then again every five
+     * minutes in case the answer never came. Needs a transaction.
+     */
+    List<Order> claimExpired(int limit);
 
     record StoredKey(String requestHash, UUID orderId) {
     }

@@ -18,7 +18,7 @@ class OrderStatusTest {
                 .collect(Collectors.toSet());
 
         assertThat(allowed).containsExactlyInAnyOrder(
-                "PENDING>REJECTED", "PENDING>AWAITING_PAYMENT",
+                "PENDING>REJECTED", "PENDING>AWAITING_PAYMENT", "PENDING>CANCELLED",
                 "AWAITING_PAYMENT>CONFIRMED", "AWAITING_PAYMENT>CANCELLED",
                 "CONFIRMED>PARTIALLY_REFUNDED", "CONFIRMED>REFUNDED",
                 "PARTIALLY_REFUNDED>REFUNDED");

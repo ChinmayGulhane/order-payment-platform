@@ -41,6 +41,7 @@ Run these from `services/`:
 | 1: orders | Built and tested in CI |
 | 2: inventory and Kafka | Built and tested in CI |
 | 3: login, gateway and UI shell | Tested in CI with a stand-in login server. Keycloak and Nginx start in CI, but signing up, logging in and one-time codes with real Keycloak are **not tested yet** |
+| 4: payments and checkout | Tested locally on JDK 21 with the fake payment provider, **not in CI yet**. The Stripe adapter is tested only against a local stand-in, and the website cannot take a Stripe card yet |
 
 ## Smoke test
 

@@ -19,6 +19,7 @@ SQL
 
 create_service orders order
 create_service inventory inventory
+create_service payments payment
 
 # Keycloak manages its own schema, so it needs only one login.
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \

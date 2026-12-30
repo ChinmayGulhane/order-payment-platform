@@ -131,11 +131,30 @@ class JdbcOrderRepository implements OrderRepository {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recordReservation(UUID orderId, Instant until) {
-        jdbc.sql("""
+    public Optional<Order> recordReservation(UUID orderId, Instant until) {
+        return jdbc.sql("""
                         UPDATE orders SET reserved_until = ?, version = version + 1, updated_at = now()
-                        WHERE id = ? AND status = 'PENDING'""")
-                .params(until.atOffset(ZoneOffset.UTC), orderId).update();
+                        WHERE id = ? AND status = 'PENDING' RETURNING *""")
+                .params(until.atOffset(ZoneOffset.UTC), orderId)
+                .query((rs, row) -> toOrder(rs, List.of()))
+                .optional();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Order> claimExpired(int limit) {
+        // SKIP LOCKED lets several instances run this at once without waiting for each other.
+        return jdbc.sql("""
+                        UPDATE orders SET cancel_requested_at = now()
+                        WHERE id IN (
+                            SELECT id FROM orders
+                            WHERE status IN ('PENDING', 'AWAITING_PAYMENT') AND reserved_until < now()
+                              AND (cancel_requested_at IS NULL OR cancel_requested_at < now() - interval '5 minutes')
+                            ORDER BY reserved_until LIMIT ? FOR UPDATE SKIP LOCKED)
+                        RETURNING *""")
+                .param(limit)
+                .query((rs, row) -> toOrder(rs, List.of()))
+                .list();
     }
 
     @Override

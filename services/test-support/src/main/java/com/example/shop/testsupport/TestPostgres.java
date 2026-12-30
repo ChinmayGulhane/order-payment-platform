@@ -24,7 +24,7 @@ public final class TestPostgres {
     }
 
     private static final List<String> ROLES = List.of("order_owner", "order_app", "inventory_owner", "inventory_app",
-            "keycloak");
+            "payment_owner", "payment_app", "keycloak");
     private static final Server SERVER = System.getenv("TEST_POSTGRES_PORT") == null ? container() : local();
 
     private TestPostgres() {

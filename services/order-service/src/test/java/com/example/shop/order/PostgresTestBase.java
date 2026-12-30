@@ -16,7 +16,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 /** Real PostgreSQL, a fixed catalogue and, unless a subclass turns it on, no Kafka. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.kafka.listener.auto-startup=false",
-        "shop.outbox.delay=PT1H"
+        "shop.outbox.delay=PT1H",
+        "shop.unpaid-check-delay=PT1H"
 })
 abstract class PostgresTestBase {
 

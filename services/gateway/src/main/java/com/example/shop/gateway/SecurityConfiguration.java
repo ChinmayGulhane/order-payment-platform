@@ -30,7 +30,8 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/me", "/actuator/health/**")
                         .permitAll()
                         // Any logged-in user may pass. The services decide what each role can do.
-                        .requestMatchers("/api/v1/orders/**", "/api/v1/admin/orders").authenticated()
+                        .requestMatchers("/api/v1/orders/**", "/api/v1/admin/orders", "/api/v1/payments/**")
+                        .authenticated()
                         .anyRequest().denyAll())
                 .oauth2Login(login -> login
                         .authorizationEndpoint(endpoint -> endpoint
