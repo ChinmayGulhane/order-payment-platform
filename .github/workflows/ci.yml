@@ -58,17 +58,13 @@ jobs:
           persist-credentials: false
       - name: Secrets
         run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
       - name: Dependencies and configuration
-        run: |
-          docker run --rm -v "$PWD:/repo:ro" aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
-            fs --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --format json /repo \
-            > "$RUNNER_TEMP/scan.json" 2> "$RUNNER_TEMP/scan.log" && exit 0
-          # Show each finding on the run page, which is readable without opening the log.
-          jq -r '.Results[]? | .Target as $file
-            | (.Vulnerabilities[]? | "::error::\($file): \(.PkgName) \(.InstalledVersion) has \(.VulnerabilityID), fixed in \(.FixedVersion)"),
-              (.Misconfigurations[]? | "::error::\($file): \(.ID) \(.Title)")' "$RUNNER_TEMP/scan.json"
-          grep FATAL "$RUNNER_TEMP/scan.log" | sed "s/^/::error::/" || true
-          exit 1
+        run: sh scripts/security-scan.sh
 
   stack:
     runs-on: ubuntu-latest
