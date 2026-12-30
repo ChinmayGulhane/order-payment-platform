@@ -37,10 +37,10 @@ Run these from `services/`:
 
 | Phase | State |
 |---|---|
-| 0: skeleton | Tests pass on JDK 21 with a local PostgreSQL 18.7. Docker stack, JDK 25 build and CI have **not run yet** |
-| 1: orders | Tests pass on JDK 21 with a local PostgreSQL 18.7. JDK 25 build and CI have **not run yet** |
-| 2: inventory and Kafka | Tests pass on JDK 21 with a local PostgreSQL 18.7 and an in-process Kafka 4.4 broker. Docker stack, JDK 25 build and CI have **not run yet** |
-| 3: login, gateway and UI shell | 97 Java and 5 UI tests pass, with a stand-in login server and in-memory sessions. Keycloak, Nginx, HTTPS and Redis have **not run yet**, nor have the Docker stack, JDK 25 build and CI |
+| 0: skeleton | Built and tested in CI |
+| 1: orders | Built and tested in CI |
+| 2: inventory and Kafka | Built and tested in CI |
+| 3: login, gateway and UI shell | Tested in CI with a stand-in login server. Keycloak and Nginx start in CI, but signing up, logging in and one-time codes with real Keycloak are **not tested yet** |
 
 ## Smoke test
 

@@ -28,6 +28,18 @@
 
   <dependencyManagement>
     <dependencies>
+      <!-- Security fixes for libraries that kafka-clients 4.4.0 brings in: CVE-2026-106451 (lz4) and
+           CVE-2026-93451, -93452 and -108106 (snappy). Remove once Kafka ships these versions itself. -->
+      <dependency>
+        <groupId>at.yawk.lz4</groupId>
+        <artifactId>lz4-java</artifactId>
+        <version>1.11.4</version>
+      </dependency>
+      <dependency>
+        <groupId>org.xerial.snappy</groupId>
+        <artifactId>snappy-java</artifactId>
+        <version>1.1.10.9</version>
+      </dependency>
       <dependency>
         <groupId>com.example.shop</groupId>
         <artifactId>messaging</artifactId>
