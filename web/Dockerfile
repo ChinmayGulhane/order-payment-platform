@@ -5,7 +5,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
 
-FROM nginx:1.30.9-alpine
+FROM nginx:1.31.0-alpine
 COPY infra/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/dist /usr/share/nginx/html
 # Runs without root: port 8443 needs no privileges, and these are the only paths Nginx writes to.
