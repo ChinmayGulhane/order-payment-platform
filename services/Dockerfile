@@ -1,4 +1,4 @@
-FROM eclipse-temurin:25.0.5.1_2-jdk AS build
+FROM eclipse-temurin:27.0.1.1_4-jdk AS build
 WORKDIR /src
 COPY . .
 ARG SERVICE
@@ -6,7 +6,7 @@ RUN ./mvnw -B -ntp -pl "$SERVICE" -am package -DskipTests \
  && java -Djarmode=tools -jar "$SERVICE"/target/"$SERVICE"-*.jar extract --layers --destination /out \
  && mv /out/application/"$SERVICE"-*.jar /out/application/app.jar
 
-FROM eclipse-temurin:25.0.5.1_2-jre-alpine
+FROM eclipse-temurin:27.0.1.1_4-jre-alpine
 RUN addgroup -S app && adduser -S app -G app
 WORKDIR /app
 COPY --from=build /out/dependencies/ ./
